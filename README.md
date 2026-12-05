@@ -60,9 +60,14 @@ descarta y se reporta con su número de línea, sin perder el resto del texto.
 - Al elegir opción, la correcta se resalta en verde y la elegida en rojo.
 - Al terminar se muestra el porcentaje, los aciertos y los errores, más la
   revisión pregunta por pregunta.
-- Las preguntas falladas o forzadas quedan guardadas como pendientes: en la
-  tarjeta del cuestionario aparece `Repetir falladas (N)` para repasarlas luego,
-  incluso después de cerrar la página o en otro dispositivo.
+- Las preguntas falladas o forzadas quedan guardadas como pendientes en cada
+  cuestionario. Al abrirlo, la acción principal es `Repasar falladas (N)` para
+  volver justo a esas preguntas, incluso despu?s de cerrar la p?gina o en otro
+  dispositivo.
+- `Reiniciar progreso` borra las falladas guardadas y el avance de ese
+  cuestionario para volver a resolverlo desde cero.
+- `Exportar falladas` (en la barra y al terminar un cuestionario) descarga un
+  JSON con las preguntas erróneas para revisarlas o compartirlas.
 
 ## Dónde se guardan los datos
 

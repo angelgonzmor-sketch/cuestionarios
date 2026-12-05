@@ -368,15 +368,20 @@
       const prog = Store.cargarProgreso(materiaActual, unidadActual, q.id);
       const enProgreso = Boolean(prog && prog.sesion);
       const pendientes = (prog && Array.isArray(prog.pendientes)) ? prog.pendientes.length : 0;
+      const etiqueta = enProgreso
+        ? ' ? <span class="progreso-tag">En progreso</span>'
+        : (pendientes ? ' ? <span class="progreso-tag">' + pendientes + ' fallada' + (pendientes === 1 ? '' : 's') + '</span>' : '');
+      const accionPrincipal = pendientes
+        ? '<button class="pri" data-acc="pendientes">Repasar falladas (' + pendientes + ')</button>'
+        : '<button class="pri" data-acc="resolver">' + (enProgreso ? 'Continuar' : 'Resolver') + '</button>';
+      const accionReiniciar = (enProgreso || pendientes)
+        ? '<button class="sec" data-acc="reiniciar">Reiniciar progreso</button>' : '';
       div.innerHTML =
         '<div class="izq"><strong>' + esc(q.titulo) + '</strong>' +
-        '<span class="meta">' + plural(q.preguntas.length, 'pregunta') +
-        (enProgreso ? ' · <span class="progreso-tag">En progreso</span>' : '') +
-        (!enProgreso && pendientes ? ' · ' + pendientes + ' por repasar' : '') +
-        '</span></div>' +
+        '<span class="meta">' + plural(q.preguntas.length, 'pregunta') + etiqueta + '</span></div>' +
         '<div class="acciones">' +
-        '<button class="pri" data-acc="resolver">' + (enProgreso ? 'Continuar' : 'Resolver') + '</button>' +
-        (!enProgreso && pendientes ? '<button class="sec" data-acc="pendientes">Repetir falladas (' + pendientes + ')</button>' : '') +
+        accionPrincipal +
+        accionReiniciar +
         '<button class="sec" data-acc="editar">Editar</button>' +
         '<button class="sec" data-acc="eliminar">Eliminar</button>' +
         '</div>';
@@ -385,9 +390,14 @@
         if (!b) return;
         if (b.dataset.acc === 'resolver') { cuestionarioActual = q.id; presentar(enProgreso ? 'continuar' : undefined); }
         else if (b.dataset.acc === 'pendientes') { cuestionarioActual = q.id; presentar('pendientes'); }
+        else if (b.dataset.acc === 'reiniciar') {
+          if (!confirm('¿Reiniciar el progreso de "' + q.titulo + '"? Se borrarán las preguntas falladas guardadas y el avance.')) return;
+          Store.limpiarProgreso(materiaActual, unidadActual, q.id);
+          pintarCuestionarios();
+        }
         else if (b.dataset.acc === 'editar') { cuestionarioActual = q.id; abrirEditor(); }
         else {
-          if (!confirm('¿Eliminar el cuestionario "' + q.titulo + '"?')) return;
+          if (!confirm('?Eliminar el cuestionario "' + q.titulo + '"?')) return;
           u.cuestionarios = u.cuestionarios.filter(function (x) { return x.id !== q.id; });
           Store.limpiarProgreso(materiaActual, unidadActual, q.id);
           persistir();
@@ -549,6 +559,8 @@ function indiceFuente(s, fuente) {
           return;
         }
         Store.limpiarProgreso(materiaActual, unidadActual, cuestionarioActual);
+      } else if (!fuente && prog && Array.isArray(prog.pendientes) && prog.pendientes.length) {
+        fuente = 'pendientes';
       }
       if (fuente === 'continuar') fuente = undefined;
     }
@@ -716,6 +728,8 @@ function indiceFuente(s, fuente) {
       '<button class="pri" id="btnRepetirTodo">Repetir todo</button>' +
       (repasables ? '<button class="sec" id="btnRepetirFalladas">Repetir falladas (' + repasables + ')</button>' : '') +
       (forzadas ? '<button class="sec" id="btnRepetirForzadas">Repetir forzadas (' + forzadas + ')</button>' : '') +
+      (repasables ? '<button class="sec" id="btnExportarFalladasSesion">Exportar falladas</button>' : '') +
+      '<button class="sec" id="btnReiniciarProgreso">Reiniciar progreso</button>' +
       '<button class="sec" id="btnVolverLista">Volver a cuestionarios</button>' +
       '</div></div>' +
       '<div class="lista-resultado">' + items.map(function (it, i) {
@@ -735,20 +749,89 @@ function indiceFuente(s, fuente) {
     $('#btnRepetirTodo').addEventListener('click', function () { presentar('todo'); });
     if ($('#btnRepetirFalladas')) $('#btnRepetirFalladas').addEventListener('click', function () { presentar('falladas'); });
     if ($('#btnRepetirForzadas')) $('#btnRepetirForzadas').addEventListener('click', function () { presentar('forzadas'); });
+    if ($('#btnExportarFalladasSesion')) $('#btnExportarFalladasSesion').addEventListener('click', function () {
+      const falladas = items.filter(function (it) { return !it.ok; }).map(function (it, i) {
+        return {
+          texto: it.p.texto,
+          opciones: it.p.opciones,
+          respuestaCorrecta: it.p.opciones[it.p.correcta] ? it.p.opciones[it.p.correcta].texto : '',
+          respuestaElegida: (it.elegida !== null && it.p.opciones[it.elegida]) ? it.p.opciones[it.elegida].texto : '(sin responder)',
+          forzada: it.forzada
+        };
+      });
+      const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
+      const m = materiaPorId(materiaActual);
+      const u = unidadPorId(materiaActual, unidadActual);
+      descargarJson({
+        version: 2,
+        tipo: 'falladas',
+        generadoEn: new Date().toISOString(),
+        materia: m ? m.nombre : '',
+        unidad: u ? u.nombre : '',
+        cuestionario: q ? q.titulo : '',
+        preguntas: falladas
+      }, nombreArchivo('falladas-' + (q ? q.titulo : 'cuestionario')));
+      aviso('Exportadas ' + plural(falladas.length, 'pregunta') + ' fallada' + (falladas.length === 1 ? '' : 's') + '.');
+    });
+    $('#btnReiniciarProgreso').addEventListener('click', function () {
+      if (!confirm('¿Reiniciar el progreso de este cuestionario? Se borrarán las preguntas falladas guardadas y el avance.')) return;
+      Store.limpiarProgreso(materiaActual, unidadActual, cuestionarioActual);
+      salirPresentar();
+    });
     $('#btnVolverLista').addEventListener('click', salirPresentar);
+  }
+
+  function descargarJson(objeto, nombre) {
+    const blob = new Blob([JSON.stringify(objeto, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.download = nombre;
+    a.href = url;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function nombreArchivo(base) {
+    const limpio = (base || 'cuestionarios')
+      .toLowerCase()
+      .replace(/[^a-z0-9\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1]+/gi, '-')
+      .replace(/^-+|-+$/g, '') || 'cuestionarios';
+    return limpio + '-' + new Date().toISOString().slice(0, 10) + '.json';
   }
 
   // ---------- IMPORTAR / EXPORTAR ----------
   function exportar() {
     const c = Store.contar(datos);
-    const blob = new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'cuestionarios-' + new Date().toISOString().slice(0, 10) + '.json';
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-    aviso('Exportado: ' + plural(c.materias, 'materia') + ', ' +
-      plural(c.subcarpetas, 'subcarpeta') + ', ' + plural(c.cuestionarios, 'cuestionario') + '.');
+    descargarJson(datos, nombreArchivo('cuestionarios'));
+    aviso('Exportado: ' + plural(c.materias, 'materia') + ', ' + plural(c.cuestionarios, 'cuestionario') + '.');
+  }
+
+  function exportarFalladas() {
+    const salida = { version: 2, tipo: 'falladas', generadoEn: new Date().toISOString(), materias: [] };
+    let total = 0;
+    datos.materias.forEach(function (m) {
+      const mOut = { nombre: m.nombre, subcarpetas: [] };
+      m.subcarpetas.forEach(function (u) {
+        const uOut = { nombre: u.nombre, cuestionarios: [] };
+        u.cuestionarios.forEach(function (q) {
+          const prog = Store.cargarProgreso(m.id, u.id, q.id);
+          const pendientes = (prog && Array.isArray(prog.pendientes)) ? prog.pendientes : [];
+          if (pendientes.length) {
+            uOut.cuestionarios.push({
+              titulo: q.titulo,
+              pendientes: pendientes.length,
+              preguntas: pendientes
+            });
+            total += pendientes.length;
+          }
+        });
+        if (uOut.cuestionarios.length) mOut.subcarpetas.push(uOut);
+      });
+      if (mOut.subcarpetas.length) salida.materias.push(mOut);
+    });
+    if (!total) return aviso('No hay preguntas falladas guardadas.', true);
+    descargarJson(salida, nombreArchivo('preguntas-falladas'));
+    aviso('Exportadas ' + plural(total, 'pregunta') + ' fallada' + (total === 1 ? '' : 's') + '.');
   }
 
   function importar(archivo) {
@@ -819,6 +902,7 @@ function indiceFuente(s, fuente) {
   $('#btnForzar').addEventListener('click', forzarIncorrecta);
   $('#btnTerminar').addEventListener('click', terminar);
   $('#btnExportar').addEventListener('click', exportar);
+  $('#btnExportarFalladas').addEventListener('click', exportarFalladas);
   $('#btnImportar').addEventListener('click', function () { $('#inputImportar').click(); });
   $('#inputImportar').addEventListener('change', function (e) {
     if (e.target.files[0]) importar(e.target.files[0]);
