@@ -777,7 +777,9 @@ function indiceFuente(s, fuente) {
     }
 
     const total = s.preguntas.length;
-    const pct = Math.round(acertadas / total * 100);
+    const noForzadas = total - forzadas;
+    const pctCon = total ? Math.round(acertadas / total * 100) : 0;
+    const pctSin = noForzadas > 0 ? Math.round(acertadas / noForzadas * 100) : null;
 
     $('#areaPresentar').classList.add('oculto');
     const res = $('#panelResultado');
@@ -785,7 +787,10 @@ function indiceFuente(s, fuente) {
     res.innerHTML =
       '<div class="resultado-cab">' +
       '<h2>Resultado</h2>' +
-      '<div class="puntaje">' + pct + '%</div>' +
+      '<div class="puntajes">' +
+      '<div class="puntaje-bloque"><div class="puntaje-etq">Incluyendo forzadas</div><div class="puntaje">' + pctCon + '%</div></div>' +
+      '<div class="puntaje-bloque"><div class="puntaje-etq">Sin forzadas</div><div class="puntaje">' + (pctSin === null ? '&mdash;' : pctSin + '%') + '</div></div>' +
+      '</div>' +
       '<div class="resumen">' + acertadas + ' acertadas &middot; ' + (total - acertadas) +
       ' erradas &middot; ' + total + ' en total' +
       (forzadas ? ' &middot; ' + forzadas + ' marcadas para repaso' : '') + '</div>' +
