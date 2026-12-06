@@ -525,6 +525,13 @@ function indiceFuente(s, fuente) {
     return idx;
   }
 
+  function firmaPregunta(p) {
+    return JSON.stringify({
+      texto: p && p.texto,
+      opciones: ((p && p.opciones) || []).map(function (o) { return { texto: o.texto, correcta: !!o.correcta }; })
+    });
+  }
+
   function guardarProgSesion() {
     if (!sesion) return;
     if (cuestionarioActual === null || cuestionarioActual === undefined) return;
@@ -534,6 +541,53 @@ function indiceFuente(s, fuente) {
         ts: Date.now()
       });
     } catch (e) {}
+  }
+
+  function eliminarPreguntaActual() {
+    if (!sesion) return;
+    const p = sesion.preguntas[sesion.indice];
+    if (!p) return;
+    if (!confirm('?Eliminar esta pregunta definitivamente del cuestionario? No se puede deshacer.')) return;
+
+    const firma = p._firma || firmaPregunta(p);
+    const misma = function (x) { return (x && x._firma ? x._firma : firmaPregunta(x)) === firma; };
+    const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
+    let borradaBanco = false;
+    if (q && Array.isArray(q.preguntas)) {
+      const antes = q.preguntas.length;
+      q.preguntas = q.preguntas.filter(function (x) { return !misma(x); });
+      borradaBanco = q.preguntas.length !== antes;
+      if (borradaBanco) persistir();
+    }
+
+    const prog = Store.cargarProgreso(materiaActual, unidadActual, cuestionarioActual);
+    if (prog && Array.isArray(prog.pendientes)) {
+      const antesP = prog.pendientes.length;
+      prog.pendientes = prog.pendientes.filter(function (x) { return !misma(x); });
+      if (prog.pendientes.length !== antesP) {
+        if (prog.pendientes.length) Store.guardarProgreso(materiaActual, unidadActual, cuestionarioActual, { pendientes: prog.pendientes, ts: Date.now() });
+        else Store.limpiarProgreso(materiaActual, unidadActual, cuestionarioActual);
+      }
+    }
+
+    sesion.preguntas.splice(sesion.indice, 1);
+    sesion.respuestas.splice(sesion.indice, 1);
+    sesion.forzadas.splice(sesion.indice, 1);
+    if (sesion.indice >= sesion.preguntas.length) sesion.indice = Math.max(0, sesion.preguntas.length - 1);
+
+    if (!sesion.preguntas.length) {
+      Store.limpiarProgreso(materiaActual, unidadActual, cuestionarioActual);
+      sesion = null;
+      aviso('Pregunta eliminada' + (borradaBanco ? ' del cuestionario.' : '.'));
+      $('#panelResultado').classList.add('oculto');
+      $('#areaPresentar').classList.remove('oculto');
+      pintarCuestionarios();
+      return;
+    }
+
+    pintarPregunta();
+    guardarProgSesion();
+    aviso('Pregunta eliminada' + (borradaBanco ? ' del cuestionario.' : ' de esta sesi?n.'));
   }
 
   function presentar(fuente) {
@@ -581,16 +635,25 @@ function indiceFuente(s, fuente) {
       base = idx.map(function (i) { return sesion.preguntas[i]; });
     }
 
+    function firmaPregunta(p) {
+      return JSON.stringify({
+        texto: p.texto,
+        opciones: (p.opciones || []).map(function (o) { return { texto: o.texto, correcta: !!o.correcta }; })
+      });
+    }
+
     const preguntas = barajar(base).map(function (p) {
       const ops = barajar(p.opciones);
       return {
         texto: p.texto,
         opciones: ops,
-        correcta: ops.findIndex(function (o) { return o.correcta; })
+        correcta: ops.findIndex(function (o) { return o.correcta; }),
+        _firma: firmaPregunta(p)
       };
     });
 
     sesion = {
+      origen: fuente || 'todo',
       preguntas: preguntas,
       indice: 0,
       respuestas: new Array(preguntas.length).fill(null),
@@ -638,6 +701,8 @@ function indiceFuente(s, fuente) {
       btnForzar.classList.toggle('activo', forzada);
       btnForzar.textContent = forzada ? 'Quitar forzada' : 'Forzar incorrecta';
     }
+    const btnEliminar = $('#btnEliminarPregunta');
+    if (btnEliminar) btnEliminar.disabled = !sesion || !s.preguntas.length;
 
     $('#btnAnterior').disabled = s.indice === 0;
     const ultima = s.indice === s.preguntas.length - 1;
@@ -900,6 +965,7 @@ function indiceFuente(s, fuente) {
   $('#btnAnterior').addEventListener('click', anterior);
   $('#btnSiguiente').addEventListener('click', siguiente);
   $('#btnForzar').addEventListener('click', forzarIncorrecta);
+  $('#btnEliminarPregunta').addEventListener('click', eliminarPreguntaActual);
   $('#btnTerminar').addEventListener('click', terminar);
   $('#btnExportar').addEventListener('click', exportar);
   $('#btnExportarFalladas').addEventListener('click', exportarFalladas);
