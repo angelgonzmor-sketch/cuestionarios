@@ -10,6 +10,7 @@
   let cuestionarioActual = null;
   let editando = null;
   let sesion = null;
+let modoCambiarCorrecta = false;
   function aplicarTema(t) {
     const tema = (t === 'claro') ? 'claro' : 'oscuro';
     document.documentElement.setAttribute('data-tema', tema);
@@ -536,10 +537,10 @@ function indiceFuente(s, fuente) {
     if (!sesion) return;
     if (cuestionarioActual === null || cuestionarioActual === undefined) return;
     try {
-      Store.guardarProgreso(materiaActual, unidadActual, cuestionarioActual, {
-        sesion: sesion,
-        ts: Date.now()
-      });
+      const prev = Store.cargarProgreso(materiaActual, unidadActual, cuestionarioActual);
+      const payload = { sesion: sesion, ts: Date.now() };
+      if (prev && Array.isArray(prev.pendientes) && prev.pendientes.length) payload.pendientes = prev.pendientes;
+      Store.guardarProgreso(materiaActual, unidadActual, cuestionarioActual, payload);
     } catch (e) {}
   }
 
@@ -652,6 +653,7 @@ function indiceFuente(s, fuente) {
       };
     });
 
+    modoCambiarCorrecta = false;
     sesion = {
       origen: fuente || 'todo',
       preguntas: preguntas,
@@ -677,22 +679,29 @@ function indiceFuente(s, fuente) {
 
     const ops = p.opciones.map(function (o, i) {
       let cls = 'opcion';
-      if (elegida !== null) {
+      if (modoCambiarCorrecta) {
+        if (i === p.correcta) cls += ' correcta';
+      } else if (elegida !== null) {
         cls += ' desactivada';
         if (i === p.correcta) cls += ' correcta';
         else if (i === elegida) cls += ' incorrecta';
       }
-      if (forzada && i === p.correcta) cls += ' forzada';
-      const marca = elegida !== null ? (i === p.correcta ? '&#10003; ' : (i === elegida ? '&times; ' : '')) : '';
+      if (!modoCambiarCorrecta && forzada && i === p.correcta) cls += ' forzada';
+      const marca = (!modoCambiarCorrecta && elegida !== null) ? (i === p.correcta ? '&#10003; ' : (i === elegida ? '&times; ' : '')) : '';
       return '<button class="' + cls + '" data-i="' + i + '">' + marca + esc(o.texto) + '</button>';
     }).join('');
 
     $('#panelPregunta').innerHTML =
       '<div class="pregunta-texto">' + esc(p.texto) + '</div>' +
+      (modoCambiarCorrecta ? '<p class="nota">Toca la opci?n que debe ser la correcta. Se guardar? en el cuestionario.</p>' : '') +
       '<div class="opciones">' + ops + '</div>';
 
-    $$('#panelPregunta .opcion').forEach(function (b) {
-      b.addEventListener('click', function () { responder(Number(b.dataset.i)); });
+    $('#panelPregunta .opcion').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const i = Number(b.dataset.i);
+        if (modoCambiarCorrecta) aplicarCorrecta(i);
+        else responder(i);
+      });
     });
 
     const btnForzar = $('#btnForzar');
@@ -700,6 +709,12 @@ function indiceFuente(s, fuente) {
       btnForzar.classList.toggle('oculto', elegida === null);
       btnForzar.classList.toggle('activo', forzada);
       btnForzar.textContent = forzada ? 'Quitar forzada' : 'Forzar incorrecta';
+    }
+    const btnCambiar = $('#btnCambiarCorrecta');
+    if (btnCambiar) {
+      btnCambiar.disabled = !sesion || !s.preguntas.length;
+      btnCambiar.classList.toggle('activo', modoCambiarCorrecta);
+      btnCambiar.textContent = modoCambiarCorrecta ? 'Cancelar cambio' : 'Cambiar correcta';
     }
     const btnEliminar = $('#btnEliminarPregunta');
     if (btnEliminar) btnEliminar.disabled = !sesion || !s.preguntas.length;
@@ -725,6 +740,68 @@ function indiceFuente(s, fuente) {
     guardarProgSesion();
   }
 
+  function toggleCambiarCorrecta() {
+    if (!sesion) return;
+    modoCambiarCorrecta = !modoCambiarCorrecta;
+    pintarPregunta();
+  }
+
+  function aplicarCorrecta(nuevoIndice) {
+    if (!sesion) return;
+    const p = sesion.preguntas[sesion.indice];
+    if (!p) return;
+    if (nuevoIndice === p.correcta) {
+      modoCambiarCorrecta = false;
+      pintarPregunta();
+      return aviso('Esa opci?n ya es la correcta.');
+    }
+    const opcion = p.opciones[nuevoIndice];
+    if (!opcion) return;
+    if (!confirm('?Marcar "' + opcion.texto + '" como la respuesta correcta? Se guardar? en el cuestionario.')) return;
+
+    const firmaAnterior = p._firma || firmaPregunta(p);
+    const textoCorrecto = opcion.texto;
+    let guardadaBanco = false;
+
+    const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
+    if (q && Array.isArray(q.preguntas)) {
+      const objetivo = q.preguntas.find(function (x) { return (x && x._firma ? x._firma : firmaPregunta(x)) === firmaAnterior; });
+      if (objetivo && Array.isArray(objetivo.opciones)) {
+        const tiene = objetivo.opciones.some(function (o) { return o.texto === textoCorrecto; });
+        if (tiene) {
+          objetivo.opciones.forEach(function (o) { o.correcta = (o.texto === textoCorrecto); });
+          persistir();
+          guardadaBanco = true;
+        }
+      }
+    }
+
+    const prog = Store.cargarProgreso(materiaActual, unidadActual, cuestionarioActual);
+    if (prog && Array.isArray(prog.pendientes)) {
+      let cambioPend = false;
+      prog.pendientes.forEach(function (x) {
+        if ((x && x._firma ? x._firma : firmaPregunta(x)) === firmaAnterior && Array.isArray(x.opciones)) {
+          const tiene = x.opciones.some(function (o) { return o.texto === textoCorrecto; });
+          if (tiene) {
+            x.opciones.forEach(function (o) { o.correcta = (o.texto === textoCorrecto); });
+            cambioPend = true;
+          }
+        }
+      });
+      if (cambioPend) {
+        Store.guardarProgreso(materiaActual, unidadActual, cuestionarioActual, { pendientes: prog.pendientes, ts: Date.now() });
+      }
+    }
+
+    p.opciones.forEach(function (o, idx) { o.correcta = (idx === nuevoIndice); });
+    p.correcta = nuevoIndice;
+    p._firma = firmaPregunta(p);
+    modoCambiarCorrecta = false;
+    pintarPregunta();
+    guardarProgSesion();
+    aviso(guardadaBanco ? 'Respuesta correcta actualizada en el cuestionario.' : 'Respuesta correcta actualizada en esta sesi?n.');
+  }
+
   function siguiente() {
     if (sesion.indice === sesion.preguntas.length - 1) return;
     sesion.indice++;
@@ -741,12 +818,14 @@ function indiceFuente(s, fuente) {
 
   function salirPresentar() {
     sesion = null;
+    modoCambiarCorrecta = false;
     $('#panelResultado').classList.add('oculto');
     $('#areaPresentar').classList.remove('oculto');
     pintarCuestionarios();
   }
 
   function terminar() {
+    modoCambiarCorrecta = false;
     const s = sesion;
     const sinResponder = s.respuestas.filter(function (r) { return r === null; }).length;
     if (sinResponder && !confirm('Quedan ' + plural(sinResponder, 'pregunta') + ' sin responder. ¿Ver el resultado?')) return;
@@ -799,6 +878,7 @@ function indiceFuente(s, fuente) {
       (repasables ? '<button class="sec" id="btnRepetirFalladas">Repetir falladas (' + repasables + ')</button>' : '') +
       (forzadas ? '<button class="sec" id="btnRepetirForzadas">Repetir forzadas (' + forzadas + ')</button>' : '') +
       (repasables ? '<button class="sec" id="btnExportarFalladasSesion">Exportar falladas</button>' : '') +
+      (acertadas ? '<button class="sec" id="btnExportarCorrectasSesion">Exportar correctas (' + acertadas + ')</button>' : '') +
       '<button class="sec" id="btnReiniciarProgreso">Reiniciar progreso</button>' +
       '<button class="sec" id="btnVolverLista">Volver a cuestionarios</button>' +
       '</div></div>' +
@@ -842,6 +922,29 @@ function indiceFuente(s, fuente) {
         preguntas: falladas
       }, nombreArchivo('falladas-' + (q ? q.titulo : 'cuestionario')));
       aviso('Exportadas ' + plural(falladas.length, 'pregunta') + ' fallada' + (falladas.length === 1 ? '' : 's') + '.');
+    });
+    if ($('#btnExportarCorrectasSesion')) $('#btnExportarCorrectasSesion').addEventListener('click', function () {
+      const correctas = items.filter(function (it) { return it.ok; }).map(function (it) {
+        return {
+          texto: it.p.texto,
+          opciones: it.p.opciones,
+          respuestaCorrecta: it.p.opciones[it.p.correcta] ? it.p.opciones[it.p.correcta].texto : '',
+          respuestaElegida: (it.elegida !== null && it.p.opciones[it.elegida]) ? it.p.opciones[it.elegida].texto : ''
+        };
+      });
+      const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
+      const m = materiaPorId(materiaActual);
+      const u = unidadPorId(materiaActual, unidadActual);
+      descargarJson({
+        version: 2,
+        tipo: 'correctas',
+        generadoEn: new Date().toISOString(),
+        materia: m ? m.nombre : '',
+        unidad: u ? u.nombre : '',
+        cuestionario: q ? q.titulo : '',
+        preguntas: correctas
+      }, nombreArchivo('correctas-' + (q ? q.titulo : 'cuestionario')));
+      aviso('Exportadas ' + plural(correctas.length, 'pregunta') + ' correcta' + (correctas.length === 1 ? '' : 's') + '.');
     });
     $('#btnReiniciarProgreso').addEventListener('click', function () {
       if (!confirm('¿Reiniciar el progreso de este cuestionario? Se borrarán las preguntas falladas guardadas y el avance.')) return;
@@ -970,6 +1073,7 @@ function indiceFuente(s, fuente) {
   $('#btnAnterior').addEventListener('click', anterior);
   $('#btnSiguiente').addEventListener('click', siguiente);
   $('#btnForzar').addEventListener('click', forzarIncorrecta);
+  $('#btnCambiarCorrecta').addEventListener('click', toggleCambiarCorrecta);
   $('#btnEliminarPregunta').addEventListener('click', eliminarPreguntaActual);
   $('#btnTerminar').addEventListener('click', terminar);
   $('#btnExportar').addEventListener('click', exportar);
