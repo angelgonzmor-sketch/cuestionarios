@@ -513,7 +513,14 @@ let modoCambiarCorrecta = false;
   }
 
   // ---------- PRESENTAR ----------
-      function barajar(a){var arr=(Array.isArray(a)?a.slice():[]);for(var i=arr.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=arr[i];arr[i]=arr[j];arr[j]=t;}return arr;}
+        function barajar(a) {
+    var arr = Array.isArray(a) ? a.slice() : [];
+    for (var i = arr.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
 
 function indiceFuente(s, fuente) {
     const idx = [];
@@ -592,105 +599,116 @@ function indiceFuente(s, fuente) {
   }
 
   function presentar(fuente) {
-    const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
-    if (!q) return;
-    if (!q.preguntas.length) return aviso('Este cuestionario no tiene preguntas.', true);
+    try {
+      const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
+      if (!q) return aviso('No se encontr? el cuestionario.', true);
+      if (!q.preguntas || !q.preguntas.length) return aviso('Este cuestionario no tiene preguntas.', true);
 
-    if (!fuente || fuente === 'continuar') {
-      const prog = Store.cargarProgreso(materiaActual, unidadActual, cuestionarioActual);
-      const ses = prog && prog.sesion;
-      if (ses && Array.isArray(ses.preguntas) && ses.preguntas.length) {
-        const quiereContinuar = (fuente === 'continuar')
-          ? true
-          : confirm('Hay un progreso guardado de este cuestionario. ?Deseas continuar donde lo dejaste?');
-        if (quiereContinuar) {
-          sesion = ses;
-          if (!Array.isArray(sesion.respuestas) || sesion.respuestas.length !== sesion.preguntas.length) {
-            const prev = Array.isArray(sesion.respuestas) ? sesion.respuestas : [];
-            sesion.respuestas = sesion.preguntas.map(function (_, i) { return i < prev.length ? prev[i] : null; });
+      if (!fuente || fuente === 'continuar') {
+        const prog = Store.cargarProgreso(materiaActual, unidadActual, cuestionarioActual);
+        const ses = prog && prog.sesion;
+        if (ses && Array.isArray(ses.preguntas) && ses.preguntas.length) {
+          const quiereContinuar = (fuente === 'continuar')
+            ? true
+            : confirm('Hay un progreso guardado de este cuestionario. ?Deseas continuar donde lo dejaste?');
+          if (quiereContinuar) {
+            sesion = ses;
+            if (!Array.isArray(sesion.respuestas) || sesion.respuestas.length !== sesion.preguntas.length) {
+              const prev = Array.isArray(sesion.respuestas) ? sesion.respuestas : [];
+              sesion.respuestas = sesion.preguntas.map(function (_, i) { return i < prev.length ? prev[i] : null; });
+            }
+            if (!Array.isArray(sesion.forzadas) || sesion.forzadas.length !== sesion.preguntas.length) {
+              const prevF = Array.isArray(sesion.forzadas) ? sesion.forzadas : [];
+              sesion.forzadas = sesion.preguntas.map(function (_, i) { return i < prevF.length ? !!prevF[i] : false; });
+            }
+            if (typeof sesion.indice !== 'number' || sesion.indice < 0 || sesion.indice >= sesion.preguntas.length) sesion.indice = 0;
+            modoCambiarCorrecta = false;
+            $('#tituloPresentar').textContent = q.titulo;
+            $('#panelResultado').classList.add('oculto');
+            $('#areaPresentar').classList.remove('oculto');
+            pintarPregunta();
+            ver('presentar');
+            guardarProgSesion();
+            return;
           }
-          if (!Array.isArray(sesion.forzadas) || sesion.forzadas.length !== sesion.preguntas.length) {
-            const prevF = Array.isArray(sesion.forzadas) ? sesion.forzadas : [];
-            sesion.forzadas = sesion.preguntas.map(function (_, i) { return i < prevF.length ? !!prevF[i] : false; });
+          Store.limpiarProgreso(materiaActual, unidadActual, cuestionarioActual);
+        } else if (fuente === 'continuar') {
+          if (prog && Array.isArray(prog.pendientes) && prog.pendientes.length) {
+            fuente = 'pendientes';
+          } else {
+            aviso('No se encontr? un progreso para continuar. Se iniciar? desde el principio.');
+            fuente = undefined;
           }
-          if (typeof sesion.indice !== 'number' || sesion.indice < 0 || sesion.indice >= sesion.preguntas.length) sesion.indice = 0;
-          modoCambiarCorrecta = false;
-          $('#tituloPresentar').textContent = q.titulo;
-          $('#panelResultado').classList.add('oculto');
-          $('#areaPresentar').classList.remove('oculto');
-          pintarPregunta();
-          ver('presentar');
-          guardarProgSesion();
-          return;
-        }
-        Store.limpiarProgreso(materiaActual, unidadActual, cuestionarioActual);
-      } else if (fuente === 'continuar') {
-        if (prog && Array.isArray(prog.pendientes) && prog.pendientes.length) {
+        } else if (!fuente && prog && Array.isArray(prog.pendientes) && prog.pendientes.length) {
           fuente = 'pendientes';
-        } else {
-          aviso('No se encontr? un progreso para continuar. Se iniciar? desde el principio.');
-          fuente = undefined;
         }
-      } else if (!fuente && prog && Array.isArray(prog.pendientes) && prog.pendientes.length) {
-        fuente = 'pendientes';
+        if (fuente === 'continuar') fuente = undefined;
       }
-      if (fuente === 'continuar') fuente = undefined;
-    }
 
-    let base;
-    if (fuente === 'pendientes') {
-      const prog = Store.cargarProgreso(materiaActual, unidadActual, cuestionarioActual);
-      if (!prog || !Array.isArray(prog.pendientes) || !prog.pendientes.length) {
-        return aviso('No hay preguntas pendientes de repaso.', true);
+      let base;
+      if (fuente === 'pendientes') {
+        const prog = Store.cargarProgreso(materiaActual, unidadActual, cuestionarioActual);
+        if (!prog || !Array.isArray(prog.pendientes) || !prog.pendientes.length) {
+          return aviso('No hay preguntas pendientes de repaso.', true);
+        }
+        base = prog.pendientes;
+      } else if (!fuente || fuente === 'todo') {
+        base = q.preguntas;
+      } else {
+        if (!sesion) return;
+        const idx = indiceFuente(sesion, fuente);
+        if (!idx.length) return aviso('No hay preguntas para repetir con ese criterio.', true);
+        base = idx.map(function (i) { return sesion.preguntas[i]; });
       }
-      base = prog.pendientes;
-    } else if (!fuente || fuente === 'todo') {
-      base = q.preguntas;
-    } else {
-      if (!sesion) return;
-      const idx = indiceFuente(sesion, fuente);
-      if (!idx.length) return aviso('No hay preguntas para repetir con ese criterio.', true);
-      base = idx.map(function (i) { return sesion.preguntas[i]; });
-    }
 
-    function firmaPregunta(p) {
-      return JSON.stringify({
-        texto: p.texto,
-        opciones: (p.opciones || []).map(function (o) { return { texto: o.texto, correcta: !!o.correcta }; })
-      });
-    }
+      const preguntas = barajar((base || []).filter(Boolean)).map(function (p) {
+        const ops = barajar((p.opciones || []).filter(Boolean)).map(function (o) {
+          return { texto: o.texto || '', correcta: !!o.correcta };
+        });
+        let correcta = ops.findIndex(function (o) { return o.correcta; });
+        if (correcta < 0 && ops.length) { correcta = 0; ops[0].correcta = true; }
+        return {
+          texto: p.texto || '',
+          opciones: ops,
+          correcta: correcta,
+          _firma: firmaPregunta({ texto: p.texto || '', opciones: (p.opciones || []) })
+        };
+      }).filter(function (p) { return p.texto && p.opciones.length; });
 
-    const preguntas = barajar(base).map(function (p) {
-      const ops = barajar(p.opciones);
-      return {
-        texto: p.texto,
-        opciones: ops,
-        correcta: ops.findIndex(function (o) { return o.correcta; }),
-        _firma: firmaPregunta(p)
+      if (!preguntas.length) return aviso('No hay preguntas v?lidas para resolver.', true);
+
+      modoCambiarCorrecta = false;
+      sesion = {
+        origen: fuente || 'todo',
+        preguntas: preguntas,
+        indice: 0,
+        respuestas: new Array(preguntas.length).fill(null),
+        forzadas: new Array(preguntas.length).fill(false)
       };
-    });
-
-    modoCambiarCorrecta = false;
-    sesion = {
-      origen: fuente || 'todo',
-      preguntas: preguntas,
-      indice: 0,
-      respuestas: new Array(preguntas.length).fill(null),
-      forzadas: new Array(preguntas.length).fill(false)
-    };
-    $('#tituloPresentar').textContent = q.titulo + (fuente && fuente !== 'todo' ? ' · repaso' : '');
-    $('#panelResultado').classList.add('oculto');
-    $('#areaPresentar').classList.remove('oculto');
-    pintarPregunta();
-    ver('presentar');
-    guardarProgSesion();
+      $('#tituloPresentar').textContent = q.titulo + (fuente && fuente !== 'todo' ? ' ? repaso' : '');
+      $('#panelResultado').classList.add('oculto');
+      $('#areaPresentar').classList.remove('oculto');
+      pintarPregunta();
+      ver('presentar');
+      guardarProgSesion();
+    } catch (e) {
+      console.error('Error al presentar cuestionario:', e);
+      aviso('No se pudo abrir el cuestionario: ' + ((e && e.message) || e), true);
+    }
   }
 
   function pintarPregunta() {
     const s = sesion;
+    if (!s || !Array.isArray(s.preguntas) || !s.preguntas.length) {
+      return aviso('No hay una sesi?n activa para mostrar.', true);
+    }
+    if (typeof s.indice !== 'number' || s.indice < 0 || s.indice >= s.preguntas.length) s.indice = 0;
     const p = s.preguntas[s.indice];
-    const elegida = s.respuestas[s.indice];
-    const forzada = Boolean(s.forzadas[s.indice]);
+    if (!p || !Array.isArray(p.opciones)) {
+      return aviso('La pregunta actual no es v?lida.', true);
+    }
+    const elegida = (Array.isArray(s.respuestas) ? s.respuestas[s.indice] : null);
+    const forzada = Boolean(Array.isArray(s.forzadas) && s.forzadas[s.indice]);
     $('#contadorPregunta').textContent = 'Pregunta ' + (s.indice + 1) + ' de ' + s.preguntas.length;
     $('#barraRelleno').style.width = ((s.indice + 1) / s.preguntas.length * 100) + '%';
 
