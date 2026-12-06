@@ -731,7 +731,7 @@ function indiceFuente(s, fuente) {
       (modoCambiarCorrecta ? '<p class="nota">Toca la opci?n que debe ser la correcta. Se guardar? en el cuestionario.</p>' : '') +
       '<div class="opciones">' + ops + '</div>';
 
-    $('#panelPregunta .opcion').forEach(function (b) {
+    $$('#panelPregunta .opcion').forEach(function (b) {
       b.addEventListener('click', function () {
         const i = Number(b.dataset.i);
         if (modoCambiarCorrecta) aplicarCorrecta(i);
