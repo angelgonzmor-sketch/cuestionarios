@@ -367,7 +367,7 @@ let modoCambiarCorrecta = false;
       const div = document.createElement('div');
       div.className = 'tarjeta-cuestionario';
       const prog = Store.cargarProgreso(materiaActual, unidadActual, q.id);
-      const enProgreso = Boolean(prog && prog.sesion);
+      const enProgreso = Boolean(prog && prog.sesion && Array.isArray(prog.sesion.preguntas) && prog.sesion.preguntas.length);
       const pendientes = (prog && Array.isArray(prog.pendientes)) ? prog.pendientes.length : 0;
       const etiqueta = enProgreso
         ? ' ? <span class="progreso-tag">En progreso</span>'
@@ -598,22 +598,39 @@ function indiceFuente(s, fuente) {
 
     if (!fuente || fuente === 'continuar') {
       const prog = Store.cargarProgreso(materiaActual, unidadActual, cuestionarioActual);
-      if (prog && prog.sesion && Array.isArray(prog.sesion.preguntas) && prog.sesion.preguntas.length) {
+      const ses = prog && prog.sesion;
+      if (ses && Array.isArray(ses.preguntas) && ses.preguntas.length) {
         const quiereContinuar = (fuente === 'continuar')
           ? true
-          : confirm('Hay un progreso guardado de este cuestionario. ¿Deseas continuar donde lo dejaste?');
+          : confirm('Hay un progreso guardado de este cuestionario. ?Deseas continuar donde lo dejaste?');
         if (quiereContinuar) {
-          sesion = prog.sesion;
-          if (!Array.isArray(sesion.forzadas)) sesion.forzadas = new Array(sesion.preguntas.length).fill(false);
-          if (typeof sesion.indice !== 'number' || sesion.indice >= sesion.preguntas.length) sesion.indice = 0;
+          sesion = ses;
+          if (!Array.isArray(sesion.respuestas) || sesion.respuestas.length !== sesion.preguntas.length) {
+            const prev = Array.isArray(sesion.respuestas) ? sesion.respuestas : [];
+            sesion.respuestas = sesion.preguntas.map(function (_, i) { return i < prev.length ? prev[i] : null; });
+          }
+          if (!Array.isArray(sesion.forzadas) || sesion.forzadas.length !== sesion.preguntas.length) {
+            const prevF = Array.isArray(sesion.forzadas) ? sesion.forzadas : [];
+            sesion.forzadas = sesion.preguntas.map(function (_, i) { return i < prevF.length ? !!prevF[i] : false; });
+          }
+          if (typeof sesion.indice !== 'number' || sesion.indice < 0 || sesion.indice >= sesion.preguntas.length) sesion.indice = 0;
+          modoCambiarCorrecta = false;
           $('#tituloPresentar').textContent = q.titulo;
           $('#panelResultado').classList.add('oculto');
           $('#areaPresentar').classList.remove('oculto');
           pintarPregunta();
           ver('presentar');
+          guardarProgSesion();
           return;
         }
         Store.limpiarProgreso(materiaActual, unidadActual, cuestionarioActual);
+      } else if (fuente === 'continuar') {
+        if (prog && Array.isArray(prog.pendientes) && prog.pendientes.length) {
+          fuente = 'pendientes';
+        } else {
+          aviso('No se encontr? un progreso para continuar. Se iniciar? desde el principio.');
+          fuente = undefined;
+        }
       } else if (!fuente && prog && Array.isArray(prog.pendientes) && prog.pendientes.length) {
         fuente = 'pendientes';
       }
