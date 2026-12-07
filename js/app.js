@@ -859,11 +859,9 @@ function indiceFuente(s, fuente) {
     pintarCuestionarios();
   }
 
-  function terminar() {
-    modoCambiarCorrecta = false;
+  function renderResultado() {
     const s = sesion;
-    const sinResponder = s.respuestas.filter(function (r) { return r === null; }).length;
-    if (sinResponder && !confirm('Quedan ' + plural(sinResponder, 'pregunta') + ' sin responder. ¿Ver el resultado?')) return;
+    if (!s) return;
 
     let acertadas = 0;
     let repasables = 0;
@@ -876,16 +874,12 @@ function indiceFuente(s, fuente) {
       if (ok) acertadas++;
       if (!real || forzada) repasables++;
       if (forzada) forzadas++;
-      return { p: p, elegida: r, ok: ok, forzada: forzada };
+      return { p: p, elegida: r, ok: ok, forzada: forzada, indice: i };
     });
 
-    const pendientes = items.filter(function (it) { return !it.ok; })
-      .map(function (it) { return it.p; });
+    const pendientes = items.filter(function (it) { return !it.ok; }).map(function (it) { return it.p; });
     if (pendientes.length) {
-      Store.guardarProgreso(materiaActual, unidadActual, cuestionarioActual, {
-        pendientes: pendientes,
-        ts: Date.now()
-      });
+      Store.guardarProgreso(materiaActual, unidadActual, cuestionarioActual, { pendientes: pendientes, ts: Date.now() });
     } else {
       Store.limpiarProgreso(materiaActual, unidadActual, cuestionarioActual);
     }
@@ -928,14 +922,16 @@ function indiceFuente(s, fuente) {
           '<div class="preg">' + (i + 1) + '. ' + esc(it.p.texto) + ' ' +
           (it.ok ? '<span class="marca ok">&#10003;</span>' : '<span class="marca err">&times;</span>') +
           (it.forzada ? ' <span class="marca forzada">forzada</span>' : '') + '</div>' +
-          '<div class="ops-res">' + ops + '</div></div>';
+          '<div class="ops-res">' + ops + '</div>' +
+          '<div class="fila" style="margin-top:.5rem"><button class="sec" data-accion="forzar-res" data-i="' + i + '">' + (it.forzada ? 'Quitar forzada' : 'Marcar como incorrecta (forzada)') + '</button></div>' +
+          '</div>';
       }).join('') + '</div>';
 
     $('#btnRepetirTodo').addEventListener('click', function () { presentar('todo'); });
     if ($('#btnRepetirFalladas')) $('#btnRepetirFalladas').addEventListener('click', function () { presentar('falladas'); });
     if ($('#btnRepetirForzadas')) $('#btnRepetirForzadas').addEventListener('click', function () { presentar('forzadas'); });
     if ($('#btnExportarFalladasSesion')) $('#btnExportarFalladasSesion').addEventListener('click', function () {
-      const falladas = items.filter(function (it) { return !it.ok; }).map(function (it, i) {
+      const falladas = items.filter(function (it) { return !it.ok; }).map(function (it) {
         return {
           texto: it.p.texto,
           opciones: it.p.opciones,
@@ -948,12 +944,8 @@ function indiceFuente(s, fuente) {
       const m = materiaPorId(materiaActual);
       const u = unidadPorId(materiaActual, unidadActual);
       descargarJson({
-        version: 2,
-        tipo: 'falladas',
-        generadoEn: new Date().toISOString(),
-        materia: m ? m.nombre : '',
-        unidad: u ? u.nombre : '',
-        cuestionario: q ? q.titulo : '',
+        version: 2, tipo: 'falladas', generadoEn: new Date().toISOString(),
+        materia: m ? m.nombre : '', unidad: u ? u.nombre : '', cuestionario: q ? q.titulo : '',
         preguntas: falladas
       }, nombreArchivo('falladas-' + (q ? q.titulo : 'cuestionario')));
       aviso('Exportadas ' + plural(falladas.length, 'pregunta') + ' fallada' + (falladas.length === 1 ? '' : 's') + '.');
@@ -971,22 +963,35 @@ function indiceFuente(s, fuente) {
       const m = materiaPorId(materiaActual);
       const u = unidadPorId(materiaActual, unidadActual);
       descargarJson({
-        version: 2,
-        tipo: 'correctas',
-        generadoEn: new Date().toISOString(),
-        materia: m ? m.nombre : '',
-        unidad: u ? u.nombre : '',
-        cuestionario: q ? q.titulo : '',
+        version: 2, tipo: 'correctas', generadoEn: new Date().toISOString(),
+        materia: m ? m.nombre : '', unidad: u ? u.nombre : '', cuestionario: q ? q.titulo : '',
         preguntas: correctas
       }, nombreArchivo('correctas-' + (q ? q.titulo : 'cuestionario')));
       aviso('Exportadas ' + plural(correctas.length, 'pregunta') + ' correcta' + (correctas.length === 1 ? '' : 's') + '.');
     });
+    $$('#panelResultado [data-accion="forzar-res"]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const i = Number(b.getAttribute('data-i'));
+        if (!sesion || !Array.isArray(sesion.forzadas) || i < 0 || i >= sesion.forzadas.length) return;
+        sesion.forzadas[i] = !sesion.forzadas[i];
+        renderResultado();
+      });
+    });
     $('#btnReiniciarProgreso').addEventListener('click', function () {
-      if (!confirm('¿Reiniciar el progreso de este cuestionario? Se borrarán las preguntas falladas guardadas y el avance.')) return;
+      if (!confirm('?Reiniciar el progreso de este cuestionario? Se borrar?n las preguntas falladas guardadas y el avance.')) return;
       Store.limpiarProgreso(materiaActual, unidadActual, cuestionarioActual);
       salirPresentar();
     });
     $('#btnVolverLista').addEventListener('click', salirPresentar);
+  }
+
+  function terminar() {
+    modoCambiarCorrecta = false;
+    const s = sesion;
+    if (!s) return;
+    const sinResponder = s.respuestas.filter(function (r) { return r === null; }).length;
+    if (sinResponder && !confirm('Quedan ' + plural(sinResponder, 'pregunta') + ' sin responder. ?Ver el resultado?')) return;
+    renderResultado();
   }
 
   function descargarJson(objeto, nombre) {
