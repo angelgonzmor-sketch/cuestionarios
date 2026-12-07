@@ -893,7 +893,7 @@ function indiceFuente(s, fuente) {
           '</div></div>';
       }).join('');
 
-      $('#listaMarcar [data-accion="toggle-fallada"]').forEach(function (b) {
+      $$('#listaMarcar [data-accion="toggle-fallada"]').forEach(function (b) {
         b.addEventListener('click', function () {
           const i = Number(b.getAttribute('data-i'));
           const item = cont.querySelector('.item-res[data-i="' + i + '"]');
@@ -920,7 +920,7 @@ function indiceFuente(s, fuente) {
       const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
       if (!q) return;
       const seleccionadas = [];
-      $('#listaMarcar .item-res').forEach(function (el) {
+      $$('#listaMarcar .item-res').forEach(function (el) {
       if (!el.classList.contains('forzada')) return;
       const i = Number(el.getAttribute('data-i'));
       const p = q.preguntas[i];
