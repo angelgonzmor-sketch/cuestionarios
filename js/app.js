@@ -861,60 +861,66 @@ function indiceFuente(s, fuente) {
   }
 
   function abrirMarcadoFalladas() {
-    const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
-    const m = materiaPorId(materiaActual);
-    const u = unidadPorId(materiaActual, unidadActual);
-    if (!q) return;
-    if (!q.preguntas || !q.preguntas.length) return aviso('Este cuestionario no tiene preguntas.', true);
+    try {
+      const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
+      const m = materiaPorId(materiaActual);
+      const u = unidadPorId(materiaActual, unidadActual);
+      if (!q) return aviso('No se encontr? el cuestionario.', true);
+      if (!q.preguntas || !q.preguntas.length) return aviso('Este cuestionario no tiene preguntas.', true);
 
-    const prog = Store.cargarProgreso(materiaActual, unidadActual, cuestionarioActual);
-    const pendientes = (prog && Array.isArray(prog.pendientes)) ? prog.pendientes : [];
-    const setFalladas = {};
-    pendientes.forEach(function (p) { setFalladas[firmaPregunta(p)] = true; });
+      const prog = Store.cargarProgreso(materiaActual, unidadActual, cuestionarioActual);
+      const pendientes = (prog && Array.isArray(prog.pendientes)) ? prog.pendientes : [];
+      const setFalladas = {};
+      pendientes.forEach(function (p) { setFalladas[firmaPregunta(p)] = true; });
 
-    $('#tituloMarcar').textContent = q.titulo;
-    $('#metaMarcar').textContent = (m ? m.nombre + ' > ' : '') + (u ? u.nombre + ' ? ' : '') + 'Marca las preguntas que quieres dejar como falladas para repaso.';
-    pintarMigas('cuestionarios', m ? m.nombre : undefined, u ? u.nombre : undefined);
+      $('#tituloMarcar').textContent = q.titulo;
+      $('#metaMarcar').textContent = (m ? m.nombre + ' > ' : '') + (u ? u.nombre + ' ? ' : '') + 'Marca las preguntas que quieres dejar como falladas para repaso.';
+      pintarMigas('cuestionarios', m ? m.nombre : undefined, u ? u.nombre : undefined);
 
-    const cont = $('#listaMarcar');
-    cont.innerHTML = q.preguntas.map(function (p, i) {
-      const marcada = !!setFalladas[firmaPregunta(p)];
-      const ops = (p.opciones || []).map(function (o, j) {
-        const cls = 'op-res' + (o.correcta ? ' ok correcta' : '');
-        return '<div class="' + cls + '">' + (o.correcta ? '&#10003; ' : '') + esc(o.texto) + '</div>';
+      const cont = $('#listaMarcar');
+      cont.innerHTML = q.preguntas.map(function (p, i) {
+        const marcada = !!setFalladas[firmaPregunta(p)];
+        const ops = (p.opciones || []).map(function (o) {
+          const cls = 'op-res' + (o.correcta ? ' ok correcta' : '');
+          return '<div class="' + cls + '">' + (o.correcta ? '&#10003; ' : '') + esc(o.texto) + '</div>';
+        }).join('');
+        return '<div class="item-res' + (marcada ? ' forzada' : '') + '" data-i="' + i + '">' +
+          '<div class="preg">' + (i + 1) + '. ' + esc(p.texto) + ' ' +
+          (marcada ? '<span class="marca err">marcada como fallada</span>' : '<span class="marca ok">no marcada</span>') + '</div>' +
+          '<div class="ops-res">' + ops + '</div>' +
+          '<div class="fila" style="margin-top:.5rem">' +
+          '<button class="sec" data-accion="toggle-fallada" data-i="' + i + '">' + (marcada ? 'Quitar de falladas' : 'Marcar como fallada') + '</button>' +
+          '</div></div>';
       }).join('');
-      return '<div class="item-res' + (marcada ? ' forzada' : '') + '" data-i="' + i + '">' +
-        '<div class="preg">' + (i + 1) + '. ' + esc(p.texto) + ' ' +
-        (marcada ? '<span class="marca err">marcada como fallada</span>' : '<span class="marca ok">no marcada</span>') + '</div>' +
-        '<div class="ops-res">' + ops + '</div>' +
-        '<div class="fila" style="margin-top:.5rem">' +
-        '<button class="sec" data-accion="toggle-fallada" data-i="' + i + '">' + (marcada ? 'Quitar de falladas' : 'Marcar como fallada') + '</button>' +
-        '</div></div>';
-    }).join('');
 
-    $('#listaMarcar [data-accion="toggle-fallada"]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        const i = Number(b.getAttribute('data-i'));
-        const item = cont.querySelector('.item-res[data-i="' + i + '"]');
-        if (!item) return;
-        const ahoraMarcada = item.classList.toggle('forzada');
-        b.textContent = ahoraMarcada ? 'Quitar de falladas' : 'Marcar como fallada';
-        const marca = item.querySelector('.marca');
-        if (marca) {
-          marca.className = 'marca ' + (ahoraMarcada ? 'err' : 'ok');
-          marca.textContent = ahoraMarcada ? 'marcada como fallada' : 'no marcada';
-        }
+      $('#listaMarcar [data-accion="toggle-fallada"]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const i = Number(b.getAttribute('data-i'));
+          const item = cont.querySelector('.item-res[data-i="' + i + '"]');
+          if (!item) return;
+          const ahoraMarcada = item.classList.toggle('forzada');
+          b.textContent = ahoraMarcada ? 'Quitar de falladas' : 'Marcar como fallada';
+          const marca = item.querySelector('.marca');
+          if (marca) {
+            marca.className = 'marca ' + (ahoraMarcada ? 'err' : 'ok');
+            marca.textContent = ahoraMarcada ? 'marcada como fallada' : 'no marcada';
+          }
+        });
       });
-    });
 
-    ver('marcar');
+      ver('marcar');
+    } catch (e) {
+      console.error('Error al abrir marcado de falladas:', e);
+      aviso('No se pudo abrir el marcado: ' + ((e && e.message) || e), true);
+    }
   }
 
   function guardarMarcadasFalladas() {
-    const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
-    if (!q) return;
-    const seleccionadas = [];
-    $('#listaMarcar .item-res').forEach(function (el) {
+    try {
+      const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
+      if (!q) return;
+      const seleccionadas = [];
+      $('#listaMarcar .item-res').forEach(function (el) {
       if (!el.classList.contains('forzada')) return;
       const i = Number(el.getAttribute('data-i'));
       const p = q.preguntas[i];
@@ -937,6 +943,10 @@ function indiceFuente(s, fuente) {
       }
     }
     pintarCuestionarios();
+    } catch (e) {
+      console.error('Error al guardar marcadas:', e);
+      aviso('No se pudieron guardar las marcadas: ' + ((e && e.message) || e), true);
+    }
   }
 
   function renderResultado() {
