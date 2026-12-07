@@ -382,6 +382,7 @@ let modoCambiarCorrecta = false;
         '<span class="meta">' + plural(q.preguntas.length, 'pregunta') + etiqueta + '</span></div>' +
         '<div class="acciones">' +
         accionPrincipal +
+        '<button class="sec" data-acc="marcar">Marcar falladas</button>' +
         accionReiniciar +
         '<button class="sec" data-acc="editar">Editar</button>' +
         '<button class="sec" data-acc="eliminar">Eliminar</button>' +
@@ -391,6 +392,7 @@ let modoCambiarCorrecta = false;
         if (!b) return;
         if (b.dataset.acc === 'resolver') { cuestionarioActual = q.id; presentar(enProgreso ? 'continuar' : undefined); }
         else if (b.dataset.acc === 'pendientes') { cuestionarioActual = q.id; presentar('pendientes'); }
+        else if (b.dataset.acc === 'marcar') { cuestionarioActual = q.id; abrirMarcadoFalladas(); }
         else if (b.dataset.acc === 'reiniciar') {
           if (!confirm('¿Reiniciar el progreso de "' + q.titulo + '"? Se borrarán las preguntas falladas guardadas y el avance.')) return;
           Store.limpiarProgreso(materiaActual, unidadActual, q.id);
@@ -858,6 +860,85 @@ function indiceFuente(s, fuente) {
     pintarCuestionarios();
   }
 
+  function abrirMarcadoFalladas() {
+    const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
+    const m = materiaPorId(materiaActual);
+    const u = unidadPorId(materiaActual, unidadActual);
+    if (!q) return;
+    if (!q.preguntas || !q.preguntas.length) return aviso('Este cuestionario no tiene preguntas.', true);
+
+    const prog = Store.cargarProgreso(materiaActual, unidadActual, cuestionarioActual);
+    const pendientes = (prog && Array.isArray(prog.pendientes)) ? prog.pendientes : [];
+    const setFalladas = {};
+    pendientes.forEach(function (p) { setFalladas[firmaPregunta(p)] = true; });
+
+    $('#tituloMarcar').textContent = q.titulo;
+    $('#metaMarcar').textContent = (m ? m.nombre + ' > ' : '') + (u ? u.nombre + ' ? ' : '') + 'Marca las preguntas que quieres dejar como falladas para repaso.';
+    pintarMigas('cuestionarios', m ? m.nombre : undefined, u ? u.nombre : undefined);
+
+    const cont = $('#listaMarcar');
+    cont.innerHTML = q.preguntas.map(function (p, i) {
+      const marcada = !!setFalladas[firmaPregunta(p)];
+      const ops = (p.opciones || []).map(function (o, j) {
+        const cls = 'op-res' + (o.correcta ? ' ok correcta' : '');
+        return '<div class="' + cls + '">' + (o.correcta ? '&#10003; ' : '') + esc(o.texto) + '</div>';
+      }).join('');
+      return '<div class="item-res' + (marcada ? ' forzada' : '') + '" data-i="' + i + '">' +
+        '<div class="preg">' + (i + 1) + '. ' + esc(p.texto) + ' ' +
+        (marcada ? '<span class="marca err">marcada como fallada</span>' : '<span class="marca ok">no marcada</span>') + '</div>' +
+        '<div class="ops-res">' + ops + '</div>' +
+        '<div class="fila" style="margin-top:.5rem">' +
+        '<button class="sec" data-accion="toggle-fallada" data-i="' + i + '">' + (marcada ? 'Quitar de falladas' : 'Marcar como fallada') + '</button>' +
+        '</div></div>';
+    }).join('');
+
+    $('#listaMarcar [data-accion="toggle-fallada"]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const i = Number(b.getAttribute('data-i'));
+        const item = cont.querySelector('.item-res[data-i="' + i + '"]');
+        if (!item) return;
+        const ahoraMarcada = item.classList.toggle('forzada');
+        b.textContent = ahoraMarcada ? 'Quitar de falladas' : 'Marcar como fallada';
+        const marca = item.querySelector('.marca');
+        if (marca) {
+          marca.className = 'marca ' + (ahoraMarcada ? 'err' : 'ok');
+          marca.textContent = ahoraMarcada ? 'marcada como fallada' : 'no marcada';
+        }
+      });
+    });
+
+    ver('marcar');
+  }
+
+  function guardarMarcadasFalladas() {
+    const q = cuestionarioPorId(materiaActual, unidadActual, cuestionarioActual);
+    if (!q) return;
+    const seleccionadas = [];
+    $('#listaMarcar .item-res').forEach(function (el) {
+      if (!el.classList.contains('forzada')) return;
+      const i = Number(el.getAttribute('data-i'));
+      const p = q.preguntas[i];
+      if (p) seleccionadas.push(p);
+    });
+
+    const prev = Store.cargarProgreso(materiaActual, unidadActual, cuestionarioActual);
+    if (seleccionadas.length) {
+      const payload = { pendientes: seleccionadas, ts: Date.now() };
+      if (prev && prev.sesion) payload.sesion = prev.sesion;
+      Store.guardarProgreso(materiaActual, unidadActual, cuestionarioActual, payload);
+      aviso('Guardadas ' + plural(seleccionadas.length, 'pregunta') + ' como falladas para repaso.');
+    } else {
+      if (prev && prev.sesion) {
+        Store.guardarProgreso(materiaActual, unidadActual, cuestionarioActual, { sesion: prev.sesion, ts: Date.now() });
+        aviso('No qued? ninguna pregunta marcada como fallada. Se conserv? el progreso en curso.');
+      } else {
+        Store.limpiarProgreso(materiaActual, unidadActual, cuestionarioActual);
+        aviso('No qued? ninguna pregunta marcada como fallada.');
+      }
+    }
+    pintarCuestionarios();
+  }
+
   function renderResultado() {
     const s = sesion;
     if (!s) return;
@@ -1102,6 +1183,8 @@ function indiceFuente(s, fuente) {
   $('#btnParsear').addEventListener('click', pintarPrevia);
   $('#btnGuardar').addEventListener('click', guardarCuestionario);
   $('#btnCancelarEditor').addEventListener('click', function () { limpiarBorrador(); pintarCuestionarios(); });
+  $('#btnVolverMarcar').addEventListener('click', pintarCuestionarios);
+  $('#btnGuardarMarcadas').addEventListener('click', guardarMarcadasFalladas);
   $('#inputTitulo').addEventListener('input', programarGuardadoBorrador);
   $('#inputPreguntas').addEventListener('input', function () {
     clearTimeout(window.__tPrev);
