@@ -741,9 +741,9 @@ function indiceFuente(s, fuente) {
 
     const btnForzar = $('#btnForzar');
     if (btnForzar) {
-      btnForzar.classList.toggle('oculto', elegida === null);
+      btnForzar.classList.remove('oculto');
       btnForzar.classList.toggle('activo', forzada);
-      btnForzar.textContent = forzada ? 'Quitar forzada' : 'Forzar incorrecta';
+      btnForzar.textContent = forzada ? 'Quitar forzada' : 'Marcar como incorrecta (forzada)';
     }
     const btnCambiar = $('#btnCambiarCorrecta');
     if (btnCambiar) {
@@ -769,7 +769,6 @@ function indiceFuente(s, fuente) {
 
   function forzarIncorrecta() {
     if (!sesion) return;
-    if (sesion.respuestas[sesion.indice] === null) return aviso('Primero responde la pregunta.', true);
     sesion.forzadas[sesion.indice] = !sesion.forzadas[sesion.indice];
     pintarPregunta();
     guardarProgSesion();
